@@ -188,6 +188,152 @@ function dropFlat(poly) {
   return poly;
 }
 
+// Binary mask of one blob inside its (padded) bounding box.
+function blobMask(lab, c, w, h, pad) {
+  const x0 = Math.max(0, c.x0 - pad), y0 = Math.max(0, c.y0 - pad), x1 = Math.min(w - 1, c.x1 + pad), y1 = Math.min(h - 1, c.y1 + pad);
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1, m = new Uint8Array(bw * bh);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (lab[y * w + x] === c.id) m[(y - y0) * bw + (x - x0)] = 1;
+  return { m, bw, bh, x0, y0 };
+}
+
+// Largest 4-connected part of a binary mask -> its pixel count and boundary pixels.
+function largestPart(m, bw, bh) {
+  const seen = new Int32Array(bw * bh), stack = new Int32Array(bw * bh);
+  let bestId = 0, bestN = 0, id = 0;
+  for (let i = 0; i < m.length; i++) {
+    if (!m[i] || seen[i]) continue;
+    id++; let sp = 0, n = 0; stack[sp++] = i; seen[i] = id;
+    while (sp) {
+      const p = stack[--sp], x = p % bw; n++;
+      if (x > 0 && m[p - 1] && !seen[p - 1]) { seen[p - 1] = id; stack[sp++] = p - 1; }
+      if (x < bw - 1 && m[p + 1] && !seen[p + 1]) { seen[p + 1] = id; stack[sp++] = p + 1; }
+      if (p >= bw && m[p - bw] && !seen[p - bw]) { seen[p - bw] = id; stack[sp++] = p - bw; }
+      if (p + bw < m.length && m[p + bw] && !seen[p + bw]) { seen[p + bw] = id; stack[sp++] = p + bw; }
+    }
+    if (n > bestN) { bestN = n; bestId = id; }
+  }
+  const pts = [];
+  for (let i = 0; i < m.length; i++) {
+    if (seen[i] !== bestId) continue;
+    const x = i % bw, y = (i / bw) | 0;
+    if (x === 0 || y === 0 || x === bw - 1 || y === bh - 1 || seen[i - 1] !== bestId || seen[i + 1] !== bestId || seen[i - bw] !== bestId || seen[i + bw] !== bestId) pts.push([x, y]);
+  }
+  return { n: bestN, pts };
+}
+
+// Convex hull (Andrew's monotone chain), counter-clockwise in screen coordinates.
+function convexHull(points) {
+  const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+
+function polyArea(P) {
+  let s = 0;
+  for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; s += a[0] * b[1] - a[1] * b[0]; }
+  return Math.abs(s) / 2;
+}
+
+// Shrink a convex polygon to fewer corners: repeatedly remove the edge whose removal (extending its two
+// neighbouring edges until they meet) adds the least area. Returns { k: polygon } for every k reached.
+function collapseToFewCorners(hull, kMin, kMax) {
+  let P = hull.map((q) => q.slice());
+  const out = {};
+  if (P.length <= kMax) out[P.length] = P.map((q) => q.slice());
+  while (P.length > kMin) {
+    const n = P.length;
+    let bestI = -1, bestCost = Infinity, bestX = null;
+    for (let i = 0; i < n; i++) {
+      const a = P[(i - 1 + n) % n], b = P[i], c = P[(i + 1) % n], d = P[(i + 2) % n];
+      // lines a->b and d->c, extended past b and c
+      const r = [b[0] - a[0], b[1] - a[1]], q = [c[0] - d[0], c[1] - d[1]];
+      const den = r[0] * q[1] - r[1] * q[0];
+      if (Math.abs(den) < 1e-9) continue;
+      const t = ((c[0] - b[0]) * q[1] - (c[1] - b[1]) * q[0]) / den;
+      const u = ((c[0] - b[0]) * r[1] - (c[1] - b[1]) * r[0]) / den;
+      if (t < 0 || u < 0) continue;               // the extended edges would not meet outside: not allowed
+      const X = [b[0] + t * r[0], b[1] + t * r[1]];
+      const cost = Math.abs((c[0] - b[0]) * (X[1] - b[1]) - (c[1] - b[1]) * (X[0] - b[0])) / 2;
+      if (cost < bestCost) { bestCost = cost; bestI = i; bestX = X; }
+    }
+    if (bestI < 0) break;
+    const i2 = (bestI + 1) % n;
+    P[bestI] = bestX;
+    P.splice(i2, 1);
+    if (P.length <= kMax) out[P.length] = P.map((q) => q.slice());
+  }
+  return out;
+}
+
+// The paper polygon for one blob: opening -> hull -> fewest corners. Pixels of the small frame.
+function paperPolygon(lab, c, w, h) {
+  const pad = 4;
+  const { m, bw, bh, x0, y0 } = blobMask(lab, c, w, h, pad);
+  // opening with a 7×7 square: removes attachments thinner than ~7 px (pens, cables) — corners come back below
+  let o = m;
+  for (let k = 0; k < 3; k++) o = erode(o, bw, bh);
+  for (let k = 0; k < 3; k++) o = dilate(o, bw, bh);
+  let part = largestPart(o, bw, bh);
+  if (part.n < 0.4 * c.area) part = largestPart(m, bw, bh);   // very thin paper: do not lose it
+  if (part.pts.length < 6) return null;
+  const hull = convexHull(part.pts.map(([x, y]) => [x + x0, y + y0]));
+  if (hull.length < 3) return null;
+  const hullA = polyArea(hull);
+  if (hullA < 20) return null;
+  const fits = collapseToFewCorners(hull, 3, 8);
+  // smallest k that is barely bigger than the hull (corner rounding from the cleanup costs a few %)
+  let poly = null;
+  for (let k = 3; k <= 8 && !poly; k++) if (fits[k] && polyArea(fits[k]) <= hullA * 1.06 + 12) poly = fits[k];
+  if (!poly) poly = fits[8] || hull;
+  // d) put every edge exactly on the paper's real border: fit a straight line to the original (uncleaned)
+  //    border pixels along the middle of that edge, ignoring anything off the line (a touching pen), then
+  //    intersect neighbouring edges -> sharp, accurate corners.
+  const border = largestPart(m, bw, bh).pts.map(([x, y]) => [x + x0, y + y0]);
+  return snapEdges(poly, border);
+}
+
+function snapEdges(poly, border) {
+  const n = poly.length, lines = [];
+  for (let i = 0; i < n; i++) {
+    const a = poly[i], b = poly[(i + 1) % n];
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+    if (L < 4) { lines.push(null); continue; }
+    let line = { p: [a[0], a[1]], d: [dx / L, dy / L] };
+    for (const tol of [3, 1.5]) {                 // two rounds: rough, then tight around the fitted line
+      const pts = [];
+      for (const q of border) {
+        const t = ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (L * L);
+        if (t < 0.12 || t > 0.88) continue;       // stay away from the (rounded) corners
+        const dist = Math.abs((q[0] - line.p[0]) * line.d[1] - (q[1] - line.p[1]) * line.d[0]);
+        if (dist < tol) pts.push(q);
+      }
+      if (pts.length < 6) break;
+      line = fitLine(pts);
+    }
+    lines.push(line);
+  }
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const l1 = lines[(i - 1 + n) % n], l2 = lines[i], v = poly[i];
+    let q = v;
+    if (l1 && l2) {
+      const den = l1.d[0] * l2.d[1] - l1.d[1] * l2.d[0];
+      if (Math.abs(den) > 0.05) {
+        const wx = l2.p[0] - l1.p[0], wy = l2.p[1] - l1.p[1];
+        const t = (wx * l2.d[1] - wy * l2.d[0]) / den;
+        const c = [l1.p[0] + t * l1.d[0], l1.p[1] + t * l1.d[1]];
+        if (Math.hypot(c[0] - v[0], c[1] - v[1]) < 10) q = c;
+      }
+    }
+    out.push([q[0], q[1]]);
+  }
+  return out;
+}
+
 function pointInPoly(px, py, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -227,60 +373,73 @@ function createPaperFinder() {
     for (let i = 0; i < n; i++) dist[i] = Math.sqrt(0.5 * (L[i] - bg[0]) ** 2 + (A[i] - bg[1]) ** 2 + (B[i] - bg[2]) ** 2);
     const th = Math.min(40, Math.max(10, otsu(dist)));
 
-    const paperIsSkin = prev && prev.skin;
-    const mask0 = new Uint8Array(n);
-    for (let i = 0, j = 0; i < n; i++, j += 4) {
-      if (dist[i] <= th) continue;
-      // shadow: same colour as the table, only darker -> not paper
-      if (L[i] < bg[0] && Math.hypot(A[i] - bg[1], B[i] - bg[2]) < 7) continue;
-      if (prev && !paperIsSkin && isSkinRGB(data[j], data[j + 1], data[j + 2])) continue;  // hands
-      mask0[i] = 1;
-    }
-    // 3. clean up: close small gaps, then remove specks
-    let m = erode(dilate(dilate(mask0, w, h), w, h), w, h);
-    m = erode(m, w, h); m = erode(m, w, h); m = dilate(dilate(m, w, h), w, h);
-
-    // connected blobs (4-neighbour flood fill)
-    const lab = new Int32Array(n);
-    const comps = [];
-    const stack = new Int32Array(n);
-    let next = 0;
-    for (let i = 0; i < n; i++) {
-      if (!m[i] || lab[i]) continue;
-      next++;
-      let sp = 0; stack[sp++] = i; lab[i] = next;
-      let area = 0, sx = 0, sy = 0, x0 = w, y0 = h, x1 = 0, y1 = 0, first = i;
-      while (sp) {
-        const p = stack[--sp], px = p % w, py = (p / w) | 0;
-        area++; sx += px; sy += py;
-        if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
-        if (p < first) first = p;
-        if (px > 0 && m[p - 1] && !lab[p - 1]) { lab[p - 1] = next; stack[sp++] = p - 1; }
-        if (px < w - 1 && m[p + 1] && !lab[p + 1]) { lab[p + 1] = next; stack[sp++] = p + 1; }
-        if (py > 0 && m[p - w] && !lab[p - w]) { lab[p - w] = next; stack[sp++] = p - w; }
-        if (py < h - 1 && m[p + w] && !lab[p + w]) { lab[p + w] = next; stack[sp++] = p + w; }
+    // 3-4. mask -> blobs -> the most paper-like blob. Hands (skin colours) are left out once the paper
+    //      is known and is not skin-coloured itself.
+    const segment = (excludeSkin) => {
+      const mask0 = new Uint8Array(n);
+      for (let i = 0, j = 0; i < n; i++, j += 4) {
+        if (dist[i] <= th) continue;
+        // shadow: same colour as the table, only darker -> not paper
+        if (L[i] < bg[0] && Math.hypot(A[i] - bg[1], B[i] - bg[2]) < 7) continue;
+        // black/grey objects (phones, keyboards, cables, black pens) are never the paper
+        if (L[i] < 38 && Math.hypot(A[i], B[i]) < 14) continue;
+        // hands: skin-coloured pixels that do NOT look like the paper (warm papers can look skin-like too)
+      if (excludeSkin && isSkinRGB(data[j], data[j + 1], data[j + 2]) && labDist(i) > 18) continue;
+        mask0[i] = 1;
       }
-      comps.push({ id: next, area, cx: sx / area, cy: sy / area, x0, y0, x1, y1, first });
-    }
+      // 3. clean up: close small gaps, then remove specks
+      let m = erode(dilate(dilate(mask0, w, h), w, h), w, h);
+      m = erode(m, w, h); m = erode(m, w, h); m = dilate(dilate(m, w, h), w, h);
 
-    // 4. pick the most paper-like blob
-    const target = seed ? { x: seed.x * w, y: seed.y * h } : prev ? { x: prev.cx, y: prev.cy } : { x: w / 2, y: h / 2 };
+      // connected blobs (4-neighbour flood fill)
+      const lab = new Int32Array(n);
+      const comps = [];
+      const stack = new Int32Array(n);
+      let next = 0;
+      for (let i = 0; i < n; i++) {
+        if (!m[i] || lab[i]) continue;
+        next++;
+        let sp = 0; stack[sp++] = i; lab[i] = next;
+        let area = 0, sx = 0, sy = 0, x0 = w, y0 = h, x1 = 0, y1 = 0, first = i;
+        while (sp) {
+          const p = stack[--sp], px = p % w, py = (p / w) | 0;
+          area++; sx += px; sy += py;
+          if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+          if (p < first) first = p;
+          if (px > 0 && m[p - 1] && !lab[p - 1]) { lab[p - 1] = next; stack[sp++] = p - 1; }
+          if (px < w - 1 && m[p + 1] && !lab[p + 1]) { lab[p + 1] = next; stack[sp++] = p + 1; }
+          if (py > 0 && m[p - w] && !lab[p - w]) { lab[p - w] = next; stack[sp++] = p - w; }
+          if (py < h - 1 && m[p + w] && !lab[p + w]) { lab[p + w] = next; stack[sp++] = p + w; }
+        }
+        comps.push({ id: next, area, cx: sx / area, cy: sy / area, x0, y0, x1, y1, first });
+      }
+
+      // 4. pick the most paper-like blob
+      const target = seed ? { x: seed.x * w, y: seed.y * h } : prev ? { x: prev.cx, y: prev.cy } : { x: w / 2, y: h / 2 };
+      const diag = Math.hypot(w, h);
+      let best = null, bestScore = 0;
+      for (const c of comps) {
+        const frac = c.area / n;
+        if (frac < 0.012 || frac > 0.8) continue;
+        const touches = (c.x0 <= 1) + (c.y0 <= 1) + (c.x1 >= w - 2) + (c.y1 >= h - 2);
+        if (touches >= 3) continue;
+        const fill = c.area / ((c.x1 - c.x0 + 1) * (c.y1 - c.y0 + 1));     // compact shapes fill their box
+        const d = Math.hypot(c.cx - target.x, c.cy - target.y) / diag;
+        let score = frac * (0.4 + fill) / (1 + 6 * d) / (1 + touches);
+        if (seed) {
+          const sxp = Math.min(w - 1, Math.max(0, Math.round(seed.x * w))), syp = Math.min(h - 1, Math.max(0, Math.round(seed.y * h)));
+          if (lab[syp * w + sxp] === c.id) score *= 20;
+        }
+        if (score > bestScore) { bestScore = score; best = c; }
+      }
+      return { lab, best };
+    };
+    // (only once the paper and its colour are known)
+    const pc = prev && prev.color;
+    const labDist = (i) => (pc ? Math.hypot(L[i] - pc[0], A[i] - pc[1], B[i] - pc[2]) : 999);
+    const paperIsSkin = false;
+    const { lab, best } = segment(!!pc);
     const diag = Math.hypot(w, h);
-    let best = null, bestScore = 0;
-    for (const c of comps) {
-      const frac = c.area / n;
-      if (frac < 0.012 || frac > 0.8) continue;
-      const touches = (c.x0 <= 1) + (c.y0 <= 1) + (c.x1 >= w - 2) + (c.y1 >= h - 2);
-      if (touches >= 3) continue;
-      const fill = c.area / ((c.x1 - c.x0 + 1) * (c.y1 - c.y0 + 1));     // compact shapes fill their box
-      const d = Math.hypot(c.cx - target.x, c.cy - target.y) / diag;
-      let score = frac * (0.4 + fill) / (1 + 6 * d) / (1 + touches);
-      if (seed) {
-        const sxp = Math.min(w - 1, Math.max(0, Math.round(seed.x * w))), syp = Math.min(h - 1, Math.max(0, Math.round(seed.y * h)));
-        if (lab[syp * w + sxp] === c.id) score *= 20;
-      }
-      if (score > bestScore) { bestScore = score; best = c; }
-    }
     if (!best) {
       if (++misses > 5) prev = null;               // lost it for a while: forget the old position
       return null;
@@ -304,7 +463,10 @@ function createPaperFinder() {
         for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(w - 1, Math.ceil(x1)); x++) {
           const i = y * w + x, j = i * 4;
           if (lab[i] === best.id) continue;
-          if (isSkinRGB(data[j], data[j + 1], data[j + 2]) && pointInPoly(x + 0.5, y + 0.5, pp)) covered++;
+          if (!isSkinRGB(data[j], data[j + 1], data[j + 2]) || labDist(i) <= 18) continue;
+          // only pixels clearly inside the old outline: paper edges blended with the table look skin-like
+          const cx2 = x + 0.5, cy2 = y + 0.5;
+          if (pointInPoly(cx2 - 2.5, cy2, pp) && pointInPoly(cx2 + 2.5, cy2, pp) && pointInPoly(cx2, cy2 - 2.5, pp) && pointInPoly(cx2, cy2 + 2.5, pp)) covered++;
         }
       const now = performance.now();
       // only when part of the paper disappeared (a moving paper keeps its size; a hidden corner does not)
@@ -314,19 +476,15 @@ function createPaperFinder() {
       } else holdSince = 0;
     }
 
-    // 5. outline -> polygon with sharp corners
-    const sx = best.first % w, sy = (best.first / w) | 0;
-    const contour = traceBoundary(lab, best.id, w, h, sx, sy);
-    if (contour.length < 12) return null;
-    let peri = 0;
-    for (let i = 0; i < contour.length; i++) {
-      const a = contour[i], b = contour[(i + 1) % contour.length];
-      peri += Math.hypot(a[0] - b[0], a[1] - b[1]);
-    }
-    const idx = simplifyClosed(contour, Math.max(1.5, 0.025 * peri));
-    if (idx.length < 3) return null;
-    let poly = dropFlat(refineCorners(contour, idx, peri));
-    if (poly.length > 12) poly = poly.filter((_, i) => i % Math.ceil(poly.length / 12) === 0);
+    // 5. clean outline -> polygon with the FEWEST corners that still covers the paper
+    //    a) cut off thin things stuck to the paper (pens, cables, crease shadows): morphological opening
+    //    b) convex hull of what is left
+    //    c) shrink the hull to 3, 4, 5… corners by extending its long edges until they meet; take the
+    //       smallest corner count whose polygon is barely bigger than the hull (a triangle gives 3 corners,
+    //       a square 4, and stray bumps cannot add corners).
+    const poly0 = paperPolygon(lab, best, w, h);
+    if (!poly0) return null;
+    let poly = poly0;
 
     // 6. smooth over time when the shape is the same and only moved a little
     if (prev && prev.poly.length === poly.length) {
@@ -345,10 +503,11 @@ function createPaperFinder() {
     }
 
     // paper colour (for the hand filter next time)
-    let cr = 0, cg = 0, cbv = 0, cnt = 0;
-    for (let i = 0, j = 0; i < n; i++, j += 4) if (lab[i] === best.id && (i & 3) === 0) { cr += data[j]; cg += data[j + 1]; cbv += data[j + 2]; cnt++; }
-    const skinPaper = cnt ? isSkinRGB(cr / cnt, cg / cnt, cbv / cnt) : false;
-    prev = { poly, cx: best.cx, cy: best.cy, skin: skinPaper, area: best.area, w, h };
+    // paper colour (average Lab), used next time to tell hands from paper
+    let cl = 0, ca = 0, cb2 = 0, cnt = 0;
+    for (let i = 0; i < n; i++) if (lab[i] === best.id) { cl += L[i]; ca += A[i]; cb2 += B[i]; cnt++; }
+    const color = cnt ? [cl / cnt, ca / cnt, cb2 / cnt] : null;
+    prev = { poly, cx: best.cx, cy: best.cy, color, area: best.area, w, h };
     if (seed) seed = null;                          // the tapped blob is now the tracked one
     return result(poly, w, h, best.area, false);
   }
