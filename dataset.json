@@ -1,0 +1,249 @@
+{
+  "name": "Origami Co-Pilot Dataset",
+  "source": "Step-by-step origami diagrams (Dog face, Heart, Whale)",
+  "models": {
+    "dog-face": {
+      "id": "dog-face",
+      "name": "Dog face",
+      "difficulty": "easy",
+      "context": "Square paper, white side up, turned like a diamond. Coloured side is on the back. Makes a puppy face with floppy ears.",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Fold top corner down",
+          "fold_type": "valley",
+          "instruction": "Start with a white diamond, then fold the top corner down to meet the bottom corner.",
+          "looks_like": "An upside-down coloured triangle with the long flat folded edge along the top and the point facing down.",
+          "mistakes": [
+            "Triangle points up instead of down -> rotate it so the flat folded edge is at the top.",
+            "White side is still showing -> unfold, flip the paper white-side-up, and fold again.",
+            "Folded into a rectangle -> unfold and fold corner to corner instead of edge to edge."
+          ],
+          "image": "images/dog/step1.png"
+        },
+        {
+          "step": 2,
+          "title": "Fold left ear down",
+          "fold_type": "valley",
+          "instruction": "Fold the left corner down at a slight outward angle to make the left floppy ear.",
+          "looks_like": "Upside-down coloured triangle with the left corner folded down and slightly outward as a floppy ear; right corner still sticks out flat.",
+          "mistakes": [
+            "Left ear folded straight down overlapping the middle -> angle it slightly outward so the face stays wide.",
+            "Folded behind instead of in front -> fold the left corner forward toward you."
+          ],
+          "image": "images/dog/step2.png"
+        },
+        {
+          "step": 3,
+          "title": "Fold right ear down",
+          "fold_type": "valley",
+          "instruction": "Fold the right corner down at the same angle to make the matching right ear.",
+          "looks_like": "Symmetric puppy head shape with both left and right ears folded down evenly on each side and a pointed chin at the bottom.",
+          "mistakes": [
+            "Ears are uneven sizes -> adjust the right ear so it matches the left ear symmetrically.",
+            "Right ear folded behind -> fold it forward toward you."
+          ],
+          "image": "images/dog/step3.png"
+        },
+        {
+          "step": 4,
+          "title": "Fold front bottom tip up",
+          "fold_type": "valley",
+          "instruction": "Fold only the front bottom tip up a little to make the dog's nose/snout.",
+          "looks_like": "Small white upward-pointing triangle visible at the bottom front for the snout, with the back bottom tip still pointing down behind it.",
+          "mistakes": [
+            "Folded both bottom layers up together -> unfold and lift only the top/front layer.",
+            "Folded way too high -> make it a small triangle near the bottom for the nose."
+          ],
+          "image": "images/dog/step4.png"
+        },
+        {
+          "step": 5,
+          "title": "Round the top edge behind",
+          "fold_type": "mountain",
+          "instruction": "Fold the top edge slightly behind to round the top of the head.",
+          "looks_like": "Finished puppy face: flat/rounded top head, two symmetric coloured floppy ears hanging on the sides, and a small white snout triangle at the bottom.",
+          "mistakes": [
+            "Folded the top edge forward instead of behind -> unfold and tuck that narrow top strip behind the head."
+          ],
+          "image": "images/dog/step5.png"
+        }
+      ]
+    },
+    "heart": {
+      "id": "heart",
+      "name": "Heart",
+      "difficulty": "easy",
+      "context": "Square paper, white side up, turned like a diamond. Coloured side is on the back. Makes a flat heart.",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Fold top corner to centre",
+          "fold_type": "valley",
+          "instruction": "Start with a white diamond and fold the top corner down to the centre of the paper.",
+          "looks_like": "White diamond with a flat top edge and a small coloured triangle pointing down into the centre.",
+          "mistakes": [
+            "Folded all the way to the bottom corner -> unfold and bring the top tip only halfway to the centre.",
+            "Started coloured side up -> flip so the main diamond is white and the folded flap shows colour."
+          ],
+          "image": "images/heart/step1.png"
+        },
+        {
+          "step": 2,
+          "title": "Fold bottom corner to top edge",
+          "fold_type": "valley",
+          "instruction": "Fold the bottom corner all the way up so its tip touches the flat top edge.",
+          "looks_like": "Wide trapezoid/boat-like shape: flat bottom edge, coloured triangle pointing up in the middle touching the top edge, and white triangles on the left and right sides.",
+          "mistakes": [
+            "Only folded halfway to the centre -> bring the bottom tip all the way up to touch the flat top edge."
+          ],
+          "image": "images/heart/step2.png"
+        },
+        {
+          "step": 3,
+          "title": "Fold lower left edge to centre",
+          "fold_type": "valley",
+          "instruction": "Fold the lower left half up diagonally so its bottom edge meets the vertical centre line.",
+          "looks_like": "Left half is now folded up at 45° forming the left lobe of the heart (coloured); right side is still flat with white showing.",
+          "mistakes": [
+            "Folded straight across horizontally -> fold diagonally upward so the bottom edge aligns with the vertical centre line."
+          ],
+          "image": "images/heart/step3.png"
+        },
+        {
+          "step": 4,
+          "title": "Fold lower right edge to centre",
+          "fold_type": "valley",
+          "instruction": "Fold the lower right half up diagonally to meet the vertical centre line.",
+          "looks_like": "A sharp, blocky coloured heart shape with two pointed peaks at the top, a centre seam down the middle, and a bottom point.",
+          "mistakes": [
+            "Gap between left and right halves -> line up the right edge snugly against the centre seam."
+          ],
+          "image": "images/heart/step4.png"
+        },
+        {
+          "step": 5,
+          "title": "Turn over",
+          "fold_type": "turn_over",
+          "instruction": "Flip the whole heart over to the smooth side.",
+          "looks_like": "Smooth heart silhouette pointing down, coloured body with two small white/sharp peaks at the top and sharp left and right side corners.",
+          "mistakes": [
+            "Rotated upside down instead of flipping -> flip it over left-to-right so the two peaks stay at the top."
+          ],
+          "image": "images/heart/step5.png"
+        },
+        {
+          "step": 6,
+          "title": "Fold both top points behind",
+          "fold_type": "mountain",
+          "instruction": "Fold the two sharp top points slightly behind to round the top of the heart.",
+          "looks_like": "Heart with flattened/rounded top lobes instead of sharp top points; left and right side corners are still sharp.",
+          "mistakes": [
+            "Folded the top tips forward onto the front -> tuck both tiny top points behind."
+          ],
+          "image": "images/heart/step6.png"
+        },
+        {
+          "step": 7,
+          "title": "Fold left side point behind",
+          "fold_type": "mountain",
+          "instruction": "Fold the sharp left side corner slightly behind to round the left edge.",
+          "looks_like": "Heart with a rounded left edge and a still-sharp right side corner.",
+          "mistakes": [
+            "Folded too much of the left side -> only tuck a tiny corner tip behind.",
+            "Folded forward -> tuck it behind."
+          ],
+          "image": "images/heart/step7.png"
+        },
+        {
+          "step": 8,
+          "title": "Fold right side point behind",
+          "fold_type": "mountain",
+          "instruction": "Fold the sharp right side corner slightly behind to match the left side.",
+          "looks_like": "Finished flat heart: symmetric rounded top lobes, slightly blunted left and right sides, and a clean point at the bottom.",
+          "mistakes": [
+            "Folded forward instead of behind -> tuck the tiny right corner behind."
+          ],
+          "image": "images/heart/step8.png"
+        }
+      ]
+    },
+    "whale": {
+      "id": "whale",
+      "name": "Whale",
+      "difficulty": "medium",
+      "context": "Square paper, white side up, turned like a diamond. Coloured side is on the back. Makes a traditional whale with a raised tail.",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Crease horizontally and unfold",
+          "fold_type": "valley_unfold",
+          "instruction": "Start with a white diamond, fold it in half horizontally (top corner to bottom corner), then unfold.",
+          "looks_like": "A flat white diamond with a visible horizontal crease running across the middle from the left corner to the right corner.",
+          "mistakes": [
+            "Left it folded as a triangle -> unfold it back into a flat white diamond so the centre crease is visible.",
+            "Creased vertically instead of horizontally -> rotate the diamond 90° so the crease runs left-to-right."
+          ],
+          "image": "images/whale/step1.png"
+        },
+        {
+          "step": 2,
+          "title": "Fold upper left edge to centre",
+          "fold_type": "valley",
+          "instruction": "Fold the upper left edge down so it lines up along the horizontal centre crease.",
+          "looks_like": "White diamond with a coloured triangular flap folded down along the top-left half, meeting the horizontal centre line.",
+          "mistakes": [
+            "Folded the right side instead of the left -> fold the upper-left edge down to the horizontal centre crease.",
+            "Edge doesn't reach the centre line -> line the upper-left edge right along the middle crease."
+          ],
+          "image": "images/whale/step2.png"
+        },
+        {
+          "step": 3,
+          "title": "Fold lower left edge to centre (kite base)",
+          "fold_type": "valley",
+          "instruction": "Fold the lower left edge up to meet the horizontal centre crease, forming a sideways kite.",
+          "looks_like": "Sideways kite shape pointing left: long coloured pointed body on the left with a horizontal centre seam, and a blunt white triangle on the right.",
+          "mistakes": [
+            "Flaps overlap in the middle -> keep both edges meeting cleanly along the horizontal centre line."
+          ],
+          "image": "images/whale/step3.png"
+        },
+        {
+          "step": 4,
+          "title": "Fold blunt right point in for head",
+          "fold_type": "valley",
+          "instruction": "Fold the blunt white right corner inward to the left to form the whale's flat head.",
+          "looks_like": "Pointed coloured kite on the left with a small coloured triangle folded inward over the white right end, making the right edge flat/blunt.",
+          "mistakes": [
+            "Folded the sharp left tip instead of the blunt right tip -> unfold and fold the short blunt right corner inward."
+          ],
+          "image": "images/whale/step4.png"
+        },
+        {
+          "step": 5,
+          "title": "Fold bottom half behind",
+          "fold_type": "mountain",
+          "instruction": "Fold the whole shape in half along the horizontal centre line, tucking the bottom half behind.",
+          "looks_like": "Long low right-triangle profile: flat straight belly along the bottom, pointed tail extending to the left, and a blunt white/coloured whale head on the right.",
+          "mistakes": [
+            "Folded the bottom half forward -> fold it backward (mountain fold) so the coloured side stays outside."
+          ],
+          "image": "images/whale/step5.png"
+        },
+        {
+          "step": 6,
+          "title": "Fold pointed end up for tail",
+          "fold_type": "valley",
+          "instruction": "Fold the narrow pointed left end upward at an angle to make the whale's raised tail.",
+          "looks_like": "Finished whale profile: flat bottom, blunt head on the right, and a pointed tail sticking up at an angle on the left.",
+          "mistakes": [
+            "Tail folded straight up at 90° -> angle it gently backward/upward.",
+            "Folded the head end instead of the pointed tail end -> fold the thin pointed left tip upward."
+          ],
+          "image": "images/whale/step6.png"
+        }
+      ]
+    }
+  }
+}
