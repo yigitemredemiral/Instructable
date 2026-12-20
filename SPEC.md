@@ -2,7 +2,9 @@
 
 Point a camera (phone or computer) at a task and get live step-by-step guidance, with the next move highlighted on screen and spoken aloud. Hackathon demo: folding an origami paper cup.
 
-This spec describes the code that is in the repo now, then how we split it and build features on branches. Coding agents: read the whole file first and only touch the files your task allows.
+**Status (branch `feat/web-app`, merged with `main` b699372):** the modular web app (§3–§4) plus the team's Python server. `python server.py` serves the app and runs live OpenCV paper detection (`/ws/track`, `vision.py`, now robust to wooden/coloured tables and with sharpened corners); the browser reads named corners straight off that outline, so fold guides appear on the paper immediately, and the AI only judges the step and handles free-form folds. Without the server the AI outlines the paper and a colour tracker follows it. Gemini calls fall back across models on 429/5xx/timeouts. 7 presets: cup, cat, dog, helmet, fortune teller, heart, whale (dog/heart/whale from `dataset.json` with diagrams). The sections below are the original plan; see README.md for how the code is organised now.
+
+This spec describes the code, then how we split it and build features on branches. Coding agents: read the whole file first and only touch the files your task allows.
 
 ---
 
@@ -137,12 +139,14 @@ Origami cup mapping (preset step numbers as in `presets.js`):
 | Preset step | keypoints | grab → target, crease |
 |---|---|---|
 | 2 Fold into a triangle | `top_corner`, `bottom_corner` | bottom_corner → top_corner; crease = creaseFromFold(grab, target, 0.5) |
-| 3 Right corner across | `left_corner` (A), `right_corner` (B), `top_corner` (C) of the triangle | B → lerp(A, C, 2 − √2 ≈ 0.5858); crease factor 0.207 |
-| 4 Left corner across | `left_corner`, `right_tip` (rightmost point of the shape, made by the previous fold) | left_corner → right_tip; crease factor 0.207 |
+| 3 Right corner across | `left_corner` (A), `right_corner` (B), `top_corner` (C) of the triangle | B → lerp(A, C, 2 − √2 ≈ 0.5858); crease factor (√2 − 1)/2 ≈ 0.207 |
+| 4 Left corner across | `left_corner`, `right_tip` (rightmost point of the shape, made by the previous fold) | left_corner → right_tip; crease factor (√2 − 1)/2 |
 | 5 Front flap down | `apex`, `left_shoulder` (leftmost point), `right_shoulder` (rightmost point) | apex → reflect(apex, left_shoulder, right_shoulder); crease = [left_shoulder, right_shoulder] |
-| 6 Flip, back flap down | same as 5 | same as 5 |
+| 6 Flip it over | — | no guide |
+| 7 Back flap down | same as 5 | same as 5 |
+| 8 Open the cup | — | no guide |
 
-Why: in a right-isosceles triangle A (left), B (right), C (top), folding B onto the left edge so the flap's top edge is horizontal puts B at A + (2 − √2)(C − A); the crease reaches ≈ 0.207·|B→target| each side of its midpoint. Step 4 is the mirror and its target is exactly the corner made in step 3. The flaps' top edges form the line through both shoulders: the crease for steps 5 and 6. Assumes a roughly top-down camera.
+Why: in a right-isosceles triangle A (left), B (right), C (top), folding B onto the left edge so the flap's top edge is horizontal puts B at A + (2 − √2)(C − A); the crease reaches ≈ 0.207·|B→target| each side of its midpoint. Step 4 is the mirror and its target is exactly the corner made in step 3. The flaps' top edges form the line through both shoulders: the crease for steps 5 and 7. Assumes a roughly top-down camera.
 
 Drawing (in `js/overlay.js`), when the step has a guide and all its keypoints are present:
 - grab: pulsing filled circle (cyan, label "grab"/"tut"); target: ring (green, "here"/"buraya"); curved arrow grab → target; crease: dashed white line.
@@ -154,7 +158,7 @@ Drawing (in `js/overlay.js`), when the step has a guide and all its keypoints ar
 Done when: on the demo rig, the target ring for step 3 lands on the left edge with the flap's top edge level when folded to it, 9/10 tries.
 
 ### 4.4 `feat/refs` (P3)
-- Fold the cup on the demo rig (same phone, same light, same table) and photograph the finished state of each step → `images/step1.jpg` … `step7.jpg` (long side ≤ 1024 px).
+- Fold the cup on the demo rig (same phone, same light, same table) and photograph the finished state of each step → `images/step1.jpg` … `step8.jpg` (long side ≤ 1024 px).
 - Keep ~10 extra photos per step (done / not done / hands in view / typical mistake) in a separate folder outside the repo for testing prompts; note the results per step.
 
 ### 4.5 `feat/lang` (P4)

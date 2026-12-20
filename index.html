@@ -4,6 +4,8 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#0f1115" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
 <title>Instructable</title>
 <style>
   :root { --bg:#0b0d11; --panel:rgba(20,23,30,.92); --text:#eef0f5; --muted:#8a90a0;
@@ -28,6 +30,8 @@
   .pill { padding:5px 12px; border-radius:999px; font-weight:800; font-size:13px; background:var(--grey); }
   #rate { background:rgba(0,0,0,.55); font-weight:600; color:#cfd3dc; }
   #rate.on::before { content:"● "; color:var(--red); }
+  #paperPill { background:rgba(0,0,0,.6); color:#22d3ee; }
+  #paperPill.miss { color:var(--amber); }
   #ref { position:absolute; right:10px; top:44px; width:22%; max-width:160px; border-radius:8px; border:2px solid rgba(255,255,255,.6); background:#111; }
   #toast { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); background:rgba(0,0,0,.75); padding:14px 18px; border-radius:12px; font-weight:700; text-align:center; max-width:80%; }
 
@@ -57,7 +61,7 @@
 <body>
   <div id="bar">
     <select id="preset" title="Preset"></select>
-    <input id="goal" placeholder="What do you want to do? e.g. fold a paper boat" />
+    <input id="goal" data-i18n-ph="goalPlaceholder" placeholder="What do you want to do?" enterkeyhint="go" />
     <button id="btnStart">Start</button>
     <button id="btnSettings" title="Settings">⚙</button>
   </div>
@@ -65,11 +69,7 @@
   <div id="stage">
     <video id="video" autoplay playsinline muted></video>
     <canvas id="view"></canvas>
-    <div id="hud">
-      <span id="status" class="pill">READY</span>
-      <span id="cvPill" class="pill" style="background:rgba(0,0,0,.6);color:#22d3ee">CV: starting</span>
-      <span id="rate" class="pill">paused</span>
-    </div>
+    <div id="hud"><span id="status" class="pill">READY</span><span id="paperPill" class="pill" hidden></span><span id="rate" class="pill">paused</span></div>
     <img id="ref" alt="" hidden />
     <div id="toast" hidden></div>
   </div>
@@ -81,33 +81,44 @@
     <div id="avoidThis"></div>
     <div id="seen"></div>
     <div class="controls">
-      <button id="btnBack">◀</button>
-      <button id="btnCheck">Check now</button>
-      <button id="btnRepeat">🔊</button>
-      <button id="btnSkip">▶</button>
+      <button id="btnBack" aria-label="back">◀</button>
+      <button id="btnCheck" data-i18n="check">Check now</button>
+      <button id="btnRepeat" aria-label="repeat">🔊</button>
+      <button id="btnSkip" aria-label="next">▶</button>
     </div>
   </div>
 
   <div id="settings">
     <div class="box">
-      <h3 style="margin-top:0">Settings</h3>
-      <label class="set">Gemini API key (free: aistudio.google.com/apikey)<input id="apiKey" type="password" /></label>
-      <label class="set">Model id<input id="model" /></label>
-      <label class="set">Camera<select id="camera"></select></label>
-      <label class="set">Fastest update interval (seconds)<input id="minInterval" type="number" min="0.5" step="0.5" /></label>
-      <label class="set chk"><input type="checkbox" id="mirror" /> Mirror (front/laptop camera)</label>
-      <label class="set chk"><input type="checkbox" id="speakOn" /> Speak instructions</label>
-      <label class="set chk"><input type="checkbox" id="voiceIn" /> Voice commands (“next”, “back”, “repeat”, “pause”)</label>
-      <button id="btnReset" style="width:100%;padding:10px;border-radius:8px;border:0;background:#3a2230;color:white;font-weight:700">Reset task</button>
-      <h4>Plan</h4>
+      <h3 style="margin-top:0" data-i18n="settings">Settings</h3>
+      <label class="set"><span data-i18n="language">Language</span>
+        <select id="lang"><option value="tr">Türkçe</option><option value="en">English</option></select></label>
+      <label class="set"><span data-i18n="apiKey">Gemini API key</span><input id="apiKey" type="password" autocomplete="off" /></label>
+      <label class="set"><span data-i18n="model">Model id</span><input id="model" list="modelList" autocomplete="off" spellcheck="false" /></label>
+      <datalist id="modelList"></datalist>
+      <label class="set"><span data-i18n="thinking">Thinking</span>
+        <select id="thinking">
+          <option value="minimal">minimal</option>
+          <option value="low">low</option>
+          <option value="medium">medium</option>
+          <option value="off" data-i18n="thinkingOff">Off</option>
+        </select></label>
+      <label class="set"><span data-i18n="camera">Camera</span><select id="camera"></select></label>
+      <label class="set"><span data-i18n="rotate">Rotate picture</span>
+        <select id="rotate"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
+      <label class="set"><span data-i18n="interval">Fastest update interval (seconds)</span><input id="minInterval" type="number" min="0.5" step="0.5" /></label>
+      <label class="set chk"><input type="checkbox" id="mirror" /> <span data-i18n="mirror">Mirror</span></label>
+      <label class="set chk"><input type="checkbox" id="speakOn" /> <span data-i18n="speak">Speak instructions</span></label>
+      <label class="set chk"><input type="checkbox" id="voiceIn" /> <span data-i18n="voiceIn">Voice commands</span></label>
+      <button id="btnReset" style="width:100%;padding:10px;border-radius:8px;border:0;background:#3a2230;color:white;font-weight:700" data-i18n="reset">Reset task</button>
+      <h4 data-i18n="plan">Plan</h4>
       <ol id="planList"></ol>
-      <h4>Log</h4>
+      <h4 data-i18n="log">Log</h4>
       <div id="log"></div>
-      <button id="btnClose" style="width:100%;margin-top:12px;padding:10px;border-radius:8px;border:0;background:#2b3140;color:white;font-weight:700">Close</button>
+      <button id="btnClose" style="width:100%;margin-top:12px;padding:10px;border-radius:8px;border:0;background:#2b3140;color:white;font-weight:700" data-i18n="close">Close</button>
     </div>
   </div>
 
-<script src="presets.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

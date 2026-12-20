@@ -58,14 +58,29 @@ def detect_paper(img: np.ndarray) -> dict[str, Any]:
     if np.mean(mask_bright > 0) > 0.72:
         mask_bright = cv2.inRange(l_chan, 175, 255)
 
+    # Coloured paper = saturated AND reasonably bright (a dark brown wooden table is also "saturated")
     _, mask_color = cv2.threshold(s_chan, 55, 255, cv2.THRESH_BINARY)
+    _, mask_lit = cv2.threshold(hsv[:, :, 2], 70, 255, cv2.THRESH_BINARY)
+    mask_color = cv2.bitwise_and(mask_color, mask_lit)
     mask = cv2.bitwise_or(mask_bright, mask_color)
+
+    # The paper must also look different from the table. Estimate the table colour from the frame border
+    # (the paper is normally not touching all edges) and keep only pixels clearly different from it.
+    b = max(2, int(0.04 * min(sh, sw)))
+    border = np.concatenate([lab[:b].reshape(-1, 3), lab[-b:].reshape(-1, 3),
+                             lab[:, :b].reshape(-1, 3), lab[:, -b:].reshape(-1, 3)]).astype(np.float32)
+    bg = np.median(border, axis=0)
+    dist = np.linalg.norm(lab.astype(np.float32) - bg, axis=2)
+    mask_diff = (dist > 28).astype(np.uint8) * 255
+    combined = cv2.bitwise_and(mask, mask_diff)
+    if np.mean(combined > 0) > 0.01:      # trust the combination when it finds something
+        mask = combined
 
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (7, 7))
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=2)
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel, iterations=1)
 
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)  # all points: needed to fit straight edges
 
     best_cnt = None
     best_area = 0.0
@@ -98,7 +113,7 @@ def detect_paper(img: np.ndarray) -> dict[str, Any]:
     cnt_full = (best_cnt.astype(np.float32) / scale).astype(np.int32)
     peri = cv2.arcLength(cnt_full, True)
     approx = cv2.approxPolyDP(cnt_full, 0.035 * peri, True)
-    pts_px = approx.reshape(-1, 2)  # (N, 2) as [x, y]
+    pts_px = _refine_corners(cnt_full.reshape(-1, 2).astype(np.float32), approx.reshape(-1, 2).astype(np.float32), peri)
 
     # Bounding box & min-area rotated rectangle
     bx, by, bw, bh = cv2.boundingRect(cnt_full)
@@ -185,6 +200,43 @@ def detect_paper(img: np.ndarray) -> dict[str, Any]:
         "bbox_px": [int(bx), int(by), int(bw), int(bh)],
         "landmarks": landmarks,
     }
+
+
+def _refine_corners(contour: np.ndarray, approx: np.ndarray, peri: float) -> np.ndarray:
+    """Sharpen corners: fit a straight line to the middle part of each edge and intersect neighbouring lines.
+    Blur, JPEG and morphology round the paper's corners; real corners lie where the straight edges meet."""
+    n = len(approx)
+    if n < 3:
+        return approx.astype(np.int32)
+    lines = []
+    for i in range(n):
+        a, b = approx[i], approx[(i + 1) % n]
+        ab = b - a
+        L2 = float(ab @ ab)
+        if L2 < 1:
+            return approx.astype(np.int32)
+        t = ((contour - a) @ ab) / L2                      # position along the edge (0..1)
+        rel = contour - a
+        d = np.abs(ab[0] * rel[:, 1] - ab[1] * rel[:, 0]) / np.sqrt(L2)  # distance from the edge
+        sel = contour[(t > 0.15) & (t < 0.85) & (d < 0.03 * peri)]
+        if len(sel) < 4:
+            lines.append((a, ab / np.sqrt(L2)))
+            continue
+        vx, vy, x0, y0 = cv2.fitLine(sel, cv2.DIST_HUBER, 0, 0.01, 0.01).flatten()
+        lines.append((np.array([x0, y0], np.float32), np.array([vx, vy], np.float32)))
+    out = []
+    for i in range(n):
+        (p1, d1), (p2, d2) = lines[i - 1], lines[i]          # edge ending at vertex i, edge starting at vertex i
+        den = d1[0] * d2[1] - d1[1] * d2[0]
+        v = approx[i]
+        if abs(den) > 1e-3:
+            w = p2 - p1
+            tt = (w[0] * d2[1] - w[1] * d2[0]) / den
+            q = p1 + tt * d1
+            if np.linalg.norm(q - v) < 0.08 * peri:           # only small corrections; otherwise keep the vertex
+                v = q
+        out.append(v)
+    return np.round(np.array(out)).astype(np.int32)
 
 
 def crop_paper_jpeg_b64(img: np.ndarray, geom: dict[str, Any], max_side: int = 768) -> str:

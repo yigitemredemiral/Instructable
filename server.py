@@ -1,10 +1,12 @@
 """
-FastAPI backend for Live Co-Pilot.
+FastAPI backend for Instructable.
 
-- /ws/track  : Real-time local OpenCV paper tracking + AR guide (no API calls, ~10-20ms/frame)
-- /api/coach : OpenCV-assisted Gemini coaching with 12s timeout + automatic model fallback on 503/429
-- /api/plan  : Generates a step-by-step plan for "Any task" mode
-- /          : Serves the web app (index.html, app.js, presets.js, images/)
+- /ws/track  : Real-time local OpenCV paper detection (no API calls, ~1-2 ms/frame). The web app (js/cv.js)
+               sends ~7 small frames/s and draws the fold guide on the outline + corners it gets back.
+- /api/health: lets the web app know this server is running (then it turns live tracking on)
+- /          : Serves the web app (index.html, js/, images/)
+- /api/coach, /api/plan : server-side Gemini calls with model fallback. The current web app calls Gemini
+               directly from the browser (with the same kind of fallback, js/gemini.js); these stay for other clients.
 """
 
 from __future__ import annotations
